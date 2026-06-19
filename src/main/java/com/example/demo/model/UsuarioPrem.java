@@ -37,4 +37,9 @@ public class UsuarioPrem extends UsuarioAbs {
 
         return tarifaDescontada;
     }
+
+    @Override
+    public double calcularCosto(int tiempo) {
+        return tiempo * 0.0;
+    }
 }

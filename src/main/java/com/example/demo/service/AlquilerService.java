@@ -10,79 +10,108 @@ import com.example.demo.payment.ProcesadorPagoFactory;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
 public class AlquilerService {
 
-    private List<EstacionAnclaje> estaciones = new ArrayList<>();
-    private List<UsuarioAbs> usuarios = new ArrayList<>();
-    
+    private final List<EstacionAnclaje> estaciones = new ArrayList<>();
+    private final List<UsuarioAbs> usuarios = new ArrayList<>();
+
+    // Búsqueda instantánea por patente
+    private final Map<String, VehiculoAbs> vehiculosPorPatente =
+            new HashMap<>();
+
     private final ProcesadorPagoFactory pagoFactory;
 
     public AlquilerService(ProcesadorPagoFactory pagoFactory) {
         this.pagoFactory = pagoFactory;
     }
 
-    public DesbloqueoResponseDTO procesarDesbloqueo(DesbloqueoRequestDTO request) {
-        
-        UsuarioAbs usuario = buscarUsuarioPorId(request.getIdUsuario());
+    public DesbloqueoResponseDTO procesarDesbloqueo(
+            DesbloqueoRequestDTO request) {
+
+        UsuarioAbs usuario =
+                buscarUsuarioPorId(request.getIdUsuario());
+
         if (usuario == null) {
-            throw new RuntimeException("Usuario no registrado en el sistema.");
+            throw new RuntimeException(
+                    "Usuario no registrado en el sistema."
+            );
         }
 
-        VehiculoAbs vehiculo = buscarVehiculoPorPatente(request.getPatente());
+        VehiculoAbs vehiculo =
+                buscarVehiculoPorPatente(request.getPatente());
+
         if (vehiculo == null) {
-            throw new VehiculoNoEncontrado(request.getPatente()); // Tu excepción personalizada
+            throw new VehiculoNoEncontrado(
+                    request.getPatente()
+            );
         }
 
         if (vehiculo.getBateria() < 15) {
-            throw new BateriaInsuficiente(request.getPatente()); // Tu excepción personalizada
+            throw new BateriaInsuficiente(
+                    request.getPatente()
+            );
         }
+        
+        vehiculo.iniciarViaje();
 
         double importeFinal = vehiculo.getTarifa();
-        
+
         if (usuario instanceof UsuarioPrem) {
-            // Aplicar 15% de descuento fijo para Premium
-            importeFinal = importeFinal - (importeFinal * 0.15);
+            importeFinal *= 0.85;
         }
 
-        ProcesadorPago procesadorPago = pagoFactory.obtenerProcesador(request.getMetodoPago());
+        ProcesadorPago procesadorPago =
+                pagoFactory.obtenerProcesador(
+                        request.getMetodoPago());
 
         procesadorPago.procesarCobro(importeFinal);
 
         return new DesbloqueoResponseDTO(
-                vehiculo.getPatente(), 
-                importeFinal, 
+                vehiculo.getPatente(),
+                importeFinal,
                 "Desbloqueo exitoso."
         );
     }
 
-    // --- BÚSQUEDAS ITERATIVAS STRICTAS (For-each) ---
+    // BÚSQUEDA O(1)
 
-    private VehiculoAbs buscarVehiculoPorPatente(String patente) {
-        for (EstacionAnclaje estacion : estaciones) {
-            for (VehiculoAbs v : estacion.getVehiculosDisponibles()) {
-                if (v.getPatente().equalsIgnoreCase(patente)) {
-                    return v;
-                }
+    private VehiculoAbs buscarVehiculoPorPatente(
+            String patente) {
+
+        return vehiculosPorPatente.get(
+                patente.toUpperCase()
+        );
+    }
+
+    // BÚSQUEDA DE USUARIO
+
+    private UsuarioAbs buscarUsuarioPorId(
+            UUID idUsuario) {
+
+        for (UsuarioAbs usuario : usuarios) {
+
+            if (usuario.getId().equals(idUsuario)) {
+                return usuario;
             }
         }
+
         return null;
     }
 
-    private UsuarioAbs buscarUsuarioPorId(UUID idUsuario) {
-        for (UsuarioAbs u : usuarios) {
-            if (u.getId().equals(idUsuario)) {
-                return u;
-            }
-        }
-        return null;
-    }
-    
-    public void cargarDatosDePrueba(UsuarioAbs u, EstacionAnclaje e) {
-        this.usuarios.add(u);
-        this.estaciones.add(e);
+    // REGISTRO DE VEHÍCULOS
+
+    public void registrarVehiculo(
+            VehiculoAbs vehiculo) {
+
+        vehiculosPorPatente.put(
+                vehiculo.getPatente().toUpperCase(),
+                vehiculo
+        );
     }
 }
